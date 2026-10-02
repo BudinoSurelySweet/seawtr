@@ -1,0 +1,9 @@
+[package]
+name = "seawtr"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.104"
+bumpalo = "3.20.3"
+ustr = "1.1.0"

@@ -1,0 +1,54 @@
+[[tasks]]
+name = "build"
+commands = ["cargo build"]
+watch = ["src"]
+
+[[tasks]]
+name = "run"
+commands = ["cargo run"]
+watch = ["src"]
+
+[[tasks]]
+name = "run_simple_backtrace"
+commands = ["cargo run"]
+watch = ["src"]
+
+[tasks.env]
+RUST_BACKTRACE = "1"
+
+[[tasks]]
+name = "run_full_backtrace"
+commands = ["cargo run"]
+watch = ["src"]
+
+[tasks.env]
+RUST_BACKTRACE = "full"
+
+[[tasks]]
+name = "build_c"
+commands = ["gcc *.c -o ../build/output"]
+cwd = "playground/c_src"
+watch = ["playground/c_src"]
+
+[[tasks]]
+name = "run_c"
+commands = ["./output"]
+depends_on = ["build_c"]
+cwd = "playground/build"
+watch = ["playground/build"]
+
+[[tasks]]
+name = "run_toolchain"
+commands = [""]
+depends_on = [
+    "run",
+    "run_c",
+]
+
+[[tasks]]
+name = "clean_c_src"
+commands = [
+    "rm -rf c_src",
+    "mkdir c_src",
+]
+cwd = "playground"
