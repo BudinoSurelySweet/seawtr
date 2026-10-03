@@ -1,9 +1,6 @@
-pub mod codegen;
-pub mod data_type;
+pub mod ast;
+pub mod backend;
 pub mod error;
-pub mod fn_sign_gen;
-pub mod ir;
+pub mod frontend;
 pub mod keyword;
-pub mod lowerer;
-pub mod serializer;
-pub mod writer;
+pub mod semantic;

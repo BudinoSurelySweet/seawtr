@@ -1,7 +1,6 @@
+use crate::ast::data_type::Node;
 use anyhow::Result;
 use bumpalo::Bump;
-
-use crate::data_type::Node;
 
 trait SplitConserveDiscard {
     fn split_conserve_discard(&self, keep: &[char], discard: &[char]) -> Vec<&str>;

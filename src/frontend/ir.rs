@@ -1,4 +1,4 @@
-use crate::data_type::Node;
+use crate::ast::data_type::Node;
 use ustr::ustr;
 
 impl<'a> Node<'a> {

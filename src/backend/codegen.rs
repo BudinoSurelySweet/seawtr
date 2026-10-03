@@ -1,5 +1,6 @@
-use crate::data_type::{
-    CFile, CRoot, Construct, Expr, FloatWidth, IntegerWidth, Module, Statement, Type,
+use crate::{
+    ast::data_type::{Construct, Expr, FloatWidth, IntegerWidth, Module, Statement, Type},
+    backend::data::{CFile, CRoot},
 };
 use std::fmt::Display;
 
@@ -128,7 +129,31 @@ impl Display for Statement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Statement::Expr(expr) => write!(f, "{};", expr),
-            Statement::If => todo!(),
+            Statement::If {
+                cond,
+                true_path,
+                false_path,
+            } => {
+                let true_path = true_path
+                    .iter()
+                    .map(|statement| statement.to_string())
+                    .collect::<String>();
+
+                if false_path.is_empty() {
+                    write!(f, "if ({}) {{ {} }}", cond, true_path)
+                } else {
+                    let false_path = false_path
+                        .iter()
+                        .map(|statement| statement.to_string())
+                        .collect::<String>();
+
+                    write!(
+                        f,
+                        "if ({}) {{ {} }} else {{ {} }}",
+                        cond, true_path, false_path
+                    )
+                }
+            }
             Statement::While => todo!(),
             Statement::Break => todo!(),
             Statement::Continue => todo!(),
@@ -177,6 +202,54 @@ impl Display for Expr {
             }
             Expr::Modulo(first, second) => {
                 write!(f, "({} % {})", first, second)
+            }
+            Expr::And(first, second) => {
+                write!(f, "({} && {})", first, second)
+            }
+            Expr::Or(first, second) => {
+                write!(f, "({} || {})", first, second)
+            }
+            Expr::EqualTo(first, second) => {
+                write!(f, "({} == {})", first, second)
+            }
+            Expr::NotEqualTo(first, second) => {
+                write!(f, "({} != {})", first, second)
+            }
+            Expr::GreaterThan(first, second) => {
+                write!(f, "({} > {})", first, second)
+            }
+            Expr::LessThan(first, second) => {
+                write!(f, "({} < {})", first, second)
+            }
+            Expr::GreaterThanOrEqualTo(first, second) => {
+                write!(f, "({} >= {})", first, second)
+            }
+            Expr::LessThanOrEqualTo(first, second) => {
+                write!(f, "({} <= {})", first, second)
+            }
+            Expr::BitwiseAnd(first, second) => {
+                write!(f, "({} & {})", first, second)
+            }
+            Expr::BitwiseOr(first, second) => {
+                write!(f, "({} | {})", first, second)
+            }
+            Expr::BitwiseXor(first, second) => {
+                write!(f, "({} ^ {})", first, second)
+            }
+            Expr::BitwiseShiftLeft(first, second) => {
+                write!(f, "({} << {})", first, second)
+            }
+            Expr::BitwiseShiftRight(first, second) => {
+                write!(f, "({} >> {})", first, second)
+            }
+            Expr::Assignment(first, second) => {
+                write!(f, "({} = {})", first, second)
+            }
+            Expr::Not(operand) => {
+                write!(f, "!{}", operand)
+            }
+            Expr::BitwiseNot(operand) => {
+                write!(f, "~{}", operand)
             }
         }
     }

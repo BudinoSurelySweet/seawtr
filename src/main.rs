@@ -1,8 +1,8 @@
 use anyhow::Result;
 use bumpalo::Bump;
 use seawtr::{
-    codegen::RootGenerator, fn_sign_gen::FnSignGen, lowerer::Lowerer, serializer::StrToIr,
-    writer::Writer,
+    backend::codegen::RootGenerator, backend::writer::Writer, frontend::serializer::StrToIr,
+    semantic::fn_sign_gen::FnSignGen, semantic::lowerer::Lowerer,
 };
 use std::{fs, path::PathBuf};
 

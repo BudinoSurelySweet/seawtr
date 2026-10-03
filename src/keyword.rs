@@ -51,9 +51,45 @@ pub const GOTO: &str = "goto";
  */
 
 pub mod operator {
+    /*
+     * Arithmetic
+     */
     pub const ADD: &str = "+";
     pub const SUB: &str = "-";
     pub const MUL: &str = "*";
     pub const DIV: &str = "/";
     pub const MODULO: &str = "%";
+
+    /*
+     * Logical
+     */
+    pub const NOT: &str = "!";
+    pub const AND: &str = "&&";
+    pub const OR: &str = "||";
+
+    /*
+     * Relational
+     */
+    pub const EQUAL_TO: &str = "==";
+    pub const NOT_EQUAL_TO: &str = "!=";
+    pub const GREATER_THAN: &str = ">";
+    pub const LESS_THAN: &str = "<";
+    pub const GREATER_THAN_OR_EQUAL_TO: &str = ">=";
+    pub const LESS_THAN_OR_EQUAL_TO: &str = "<=";
+
+    /*
+     * Bitwise
+     */
+    pub const BITWISE_NOT: &str = "~";
+    pub const BITWISE_AND: &str = "&";
+    pub const BITWISE_OR: &str = "|";
+    pub const BITWISE_XOR: &str = "^";
+    pub const BITWISE_SHIFT_LEFT: &str = "<<";
+    pub const BITWISE_SHIFT_RIGHT: &str = ">>";
+
+    /*
+     * Assignment
+     */
+    pub const ASSIGNMENT: &str = "=";
+    // TODO: Add other assignment operators
 }

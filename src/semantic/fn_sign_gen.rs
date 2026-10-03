@@ -1,7 +1,7 @@
 use crate::{
-    data_type::{FnSignature, Node, Type},
+    ast::data_type::{FnSignature, Node, Type},
     keyword,
-    lowerer::Lowerer,
+    semantic::lowerer::Lowerer,
 };
 use anyhow::{Result, bail};
 use ustr::UstrMap;

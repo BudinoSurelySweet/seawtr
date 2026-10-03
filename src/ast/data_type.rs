@@ -49,7 +49,11 @@ pub enum Statement {
         value: Expr,
     },
     Return(Expr),
-    If,
+    If {
+        cond: Expr,
+        true_path: Vec<Statement>,
+        false_path: Vec<Statement>,
+    },
     While,
     Break,
     Continue,
@@ -63,11 +67,35 @@ pub enum Expr {
         function: Ustr,
         param_list: Vec<Expr>,
     },
+
+    /*
+     * Binary expressions
+     */
     Addition(Box<Expr>, Box<Expr>),
     Subtraction(Box<Expr>, Box<Expr>),
     Multiplication(Box<Expr>, Box<Expr>),
     Division(Box<Expr>, Box<Expr>),
     Modulo(Box<Expr>, Box<Expr>),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+    EqualTo(Box<Expr>, Box<Expr>),
+    NotEqualTo(Box<Expr>, Box<Expr>),
+    GreaterThan(Box<Expr>, Box<Expr>),
+    LessThan(Box<Expr>, Box<Expr>),
+    GreaterThanOrEqualTo(Box<Expr>, Box<Expr>),
+    LessThanOrEqualTo(Box<Expr>, Box<Expr>),
+    BitwiseAnd(Box<Expr>, Box<Expr>),
+    BitwiseOr(Box<Expr>, Box<Expr>),
+    BitwiseXor(Box<Expr>, Box<Expr>),
+    BitwiseShiftLeft(Box<Expr>, Box<Expr>),
+    BitwiseShiftRight(Box<Expr>, Box<Expr>),
+    Assignment(Box<Expr>, Box<Expr>),
+
+    /*
+     * Unary expressions
+     */
+    Not(Box<Expr>),
+    BitwiseNot(Box<Expr>),
 }
 
 #[derive(Debug)]
@@ -107,27 +135,4 @@ pub struct FnSignature {
     pub name: Ustr,
     pub param_list: Vec<Type>,
     pub return_type: Type,
-}
-
-/*
- * Code generation
- */
-
-#[derive(Debug)]
-pub struct CFile {
-    pub name: Ustr,
-    pub content: String,
-}
-
-#[derive(Debug)]
-pub struct CDir {
-    pub name: Ustr,
-    pub sub_dir_list: Vec<CFile>,
-    pub file_list: Vec<CFile>,
-}
-
-#[derive(Debug)]
-pub struct CRoot {
-    pub sub_dir_list: Vec<CDir>,
-    pub file_list: Vec<CFile>,
 }
