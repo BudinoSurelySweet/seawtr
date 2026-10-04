@@ -188,7 +188,7 @@ impl<'a> Lowerer for Node<'a> {
             }
             keyword::IF => {
                 let [cond, Node::List(true_path), Node::List(false_path)] = keyword_body else {
-                    bail!("")
+                    bail!("If's signature is incorrect")
                 };
 
                 let cond = cond.route_to_expr()?;
@@ -207,10 +207,47 @@ impl<'a> Lowerer for Node<'a> {
                     false_path,
                 }
             }
-            keyword::WHILE => todo!(),
-            keyword::BREAK => todo!(),
-            keyword::CONTINUE => todo!(),
-            keyword::GOTO => todo!(),
+            keyword::WHILE => {
+                let [cond, Node::List(body)] = keyword_body else {
+                    bail!("While's signature is incorrect")
+                };
+
+                let cond = cond.route_to_expr()?;
+                let body = body
+                    .iter()
+                    .map(|statement| statement.lower_to_statement())
+                    .collect::<Result<_>>()?;
+
+                Statement::While { cond, body }
+            }
+            keyword::BREAK => {
+                let [] = keyword_body else {
+                    bail!("<break> need to be lonely")
+                };
+
+                Statement::Break
+            }
+            keyword::CONTINUE => {
+                let [] = keyword_body else {
+                    bail!("<continue> need to be lonely")
+                };
+
+                Statement::Continue
+            }
+            keyword::LABEL => {
+                let [Node::AtomToken(name)] = keyword_body else {
+                    bail!("Label need a name")
+                };
+
+                Statement::Label(*name)
+            }
+            keyword::GOTO => {
+                let [Node::AtomToken(name)] = keyword_body else {
+                    bail!("Goto need a label to jump")
+                };
+
+                Statement::Goto(*name)
+            }
             _ => match keyword_body {
                 [expr] => Statement::Expr(expr.route_to_expr()?),
                 _ => Statement::Expr(self.route_to_expr()?),

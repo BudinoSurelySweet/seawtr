@@ -54,10 +54,14 @@ pub enum Statement {
         true_path: Vec<Statement>,
         false_path: Vec<Statement>,
     },
-    While,
-    Break,
-    Continue,
-    Goto,
+    While {
+        cond: Expr,
+        body: Vec<Statement>,
+    },
+    Break,    // TODO: Add named loops and `break <loop_name>`
+    Continue, // TODO: Add named loops and `continue <loop_name>`
+    Label(Ustr),
+    Goto(Ustr),
 }
 
 #[derive(Debug)]
@@ -107,21 +111,19 @@ pub enum Construct {
         body: Vec<Statement>,
     },
     Use(Vec<Ustr>),
-    /// (name, param_type_list, return_type)
     Link(Vec<FnSignature>),
-    Struct {
-        name: String,
-        body: Vec<(String, Type)>,
-    },
     Enum {
         name: String,
         body: Vec<i32>, // WARN: Check if enums' values can be of an other type (maybe in C23)
+    },
+    Struct {
+        name: String,
+        body: Vec<(String, Type)>,
     },
     Union {
         name: String,
         body: Vec<(String, Type)>,
     },
-    // TODO: Add maybe something like class enums and tagged union?
 }
 
 #[derive(Debug)]

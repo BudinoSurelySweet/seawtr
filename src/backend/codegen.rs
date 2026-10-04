@@ -149,25 +149,30 @@ impl Display for Statement {
 
                     write!(
                         f,
-                        "if ({}) {{ {} }} else {{ {} }}",
+                        "if ({}) {{\n{}\n}} else {{\n{}\n}}",
                         cond, true_path, false_path
                     )
                 }
             }
-            Statement::While => todo!(),
-            Statement::Break => todo!(),
-            Statement::Continue => todo!(),
-            Statement::Goto => todo!(),
+            Statement::While { cond, body } => {
+                let body = body
+                    .iter()
+                    .map(|statement| statement.to_string())
+                    .collect::<String>();
+
+                write!(f, "while ({}) {{\n{}\n}}", cond, body)
+            }
+            Statement::Break => write!(f, "break;"),
+            Statement::Continue => write!(f, "continue;"),
+            Statement::Label(label) => write!(f, "{}:;", label),
+            Statement::Goto(label) => write!(f, "goto {};", label),
             Statement::Var {
                 name,
                 r#type,
                 value,
-            } => {
-                write!(f, "{} {name} = {};", r#type, value)
-            }
-            Statement::Return(expr) => {
-                write!(f, "return {};", expr)
-            }
+            } => write!(f, "{} {name} = {};", r#type, value),
+
+            Statement::Return(expr) => write!(f, "return {};", expr),
         }
     }
 }

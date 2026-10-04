@@ -44,6 +44,7 @@ pub const IF: &str = "if";
 pub const WHILE: &str = "while";
 pub const BREAK: &str = "break";
 pub const CONTINUE: &str = "continue";
+pub const LABEL: &str = "label";
 pub const GOTO: &str = "goto";
 
 /*
