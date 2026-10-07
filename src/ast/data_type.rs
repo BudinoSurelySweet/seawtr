@@ -28,16 +28,24 @@ pub enum FloatWidth {
     B64,
 }
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub enum Type {
-    #[default]
-    Void,
+    Void {
+        is_ptr: bool,
+    },
     Int {
         width: IntegerWidth,
         signed: bool,
+        is_ptr: bool,
     },
-    Float(FloatWidth),
-    Ptr(Box<Type>),
+    Float {
+        width: FloatWidth,
+        is_ptr: bool,
+    },
+    Matrix {
+        of: Box<Type>,
+        dimension: Vec<Ustr>,
+    },
 }
 
 #[derive(Debug)]
@@ -71,6 +79,7 @@ pub enum Expr {
         function: Ustr,
         param_list: Vec<Expr>,
     },
+    CompoundLiteral(Vec<Expr>),
 
     /*
      * Binary expressions
@@ -94,12 +103,25 @@ pub enum Expr {
     BitwiseShiftLeft(Box<Expr>, Box<Expr>),
     BitwiseShiftRight(Box<Expr>, Box<Expr>),
     Assignment(Box<Expr>, Box<Expr>),
+    AddAssign(Box<Expr>, Box<Expr>),
+    SubAssign(Box<Expr>, Box<Expr>),
+    MulAssign(Box<Expr>, Box<Expr>),
+    DivAssign(Box<Expr>, Box<Expr>),
+    ModAssign(Box<Expr>, Box<Expr>),
+    BAndAssign(Box<Expr>, Box<Expr>),
+    BOrAssign(Box<Expr>, Box<Expr>),
+    XorAssign(Box<Expr>, Box<Expr>),
+    LeftShiftAssign(Box<Expr>, Box<Expr>),
+    RightShiftAssign(Box<Expr>, Box<Expr>),
+    AccessAt(Box<Expr>, Box<Expr>),
 
     /*
      * Unary expressions
      */
     Not(Box<Expr>),
     BitwiseNot(Box<Expr>),
+    Reference(Box<Expr>),
+    Dereference(Box<Expr>),
 }
 
 #[derive(Debug)]
@@ -113,16 +135,16 @@ pub enum Construct {
     Use(Vec<Ustr>),
     Link(Vec<FnSignature>),
     Enum {
-        name: String,
-        body: Vec<i32>, // WARN: Check if enums' values can be of an other type (maybe in C23)
+        name: Ustr,
+        body: Vec<(Ustr, i32)>, // WARN: Check if enums' values can be of an other type (maybe in C23)
     },
     Struct {
-        name: String,
-        body: Vec<(String, Type)>,
+        name: Ustr,
+        body: Vec<(Ustr, Type)>,
     },
     Union {
-        name: String,
-        body: Vec<(String, Type)>,
+        name: Ustr,
+        body: Vec<(Ustr, Type)>,
     },
 }
 

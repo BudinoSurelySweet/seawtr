@@ -1,11 +1,26 @@
+use ustr::{Ustr, ustr};
+
 use crate::{
     ast::data_type::{Construct, Expr, FloatWidth, IntegerWidth, Module, Statement, Type},
     backend::data::{CFile, CRoot},
 };
 use std::fmt::Display;
 
+pub trait ExtractCompoundLiteral {
+    fn extract_compound_literal(&self) -> Option<(Type, Vec<Ustr>)>;
+}
+
 pub trait RootGenerator {
     fn generate_root(&self) -> CRoot;
+}
+
+impl ExtractCompoundLiteral for Type {
+    fn extract_compound_literal(&self) -> Option<(Type, Vec<Ustr>)> {
+        match self {
+            Type::Matrix { of, dimension } => Some((*of.clone(), dimension.clone())),
+            _ => None,
+        }
+    }
 }
 
 impl RootGenerator for Vec<Module> {
@@ -32,9 +47,11 @@ impl RootGenerator for Vec<Module> {
 
 impl Display for Module {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let libs_to_inject = Construct::Use(vec![ustr("stdint.h")]);
+
         let result: String = self.body.iter().map(|c| c.to_string()).collect();
 
-        write!(f, "{}", result)
+        write!(f, "{}{}", libs_to_inject, result)
     }
 }
 
@@ -103,22 +120,39 @@ impl Display for Construct {
 impl Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
-            Type::Void => "void",
-            Type::Int { width, signed } => match (width, signed) {
-                (IntegerWidth::B8, true) => "signed char",
-                (IntegerWidth::B8, false) => "unsigned char",
-                (IntegerWidth::B16, true) => "short int",
-                (IntegerWidth::B16, false) => "unsigned short int",
-                (IntegerWidth::B32, true) => "int",
-                (IntegerWidth::B32, false) => "unsigned int",
-                (IntegerWidth::B64, true) => "long long int",
-                (IntegerWidth::B64, false) => "unsigned long long int",
+            Type::Void { is_ptr } => match is_ptr {
+                true => "void*",
+                false => "void",
             },
-            Type::Float(float_width) => match float_width {
-                FloatWidth::B32 => "float",
-                FloatWidth::B64 => "double",
+            Type::Int {
+                width,
+                signed,
+                is_ptr,
+            } => match (width, signed, is_ptr) {
+                (IntegerWidth::B8, true, true) => "int8_t*",
+                (IntegerWidth::B8, true, false) => "int8_t",
+                (IntegerWidth::B8, false, true) => "uint8_t*",
+                (IntegerWidth::B8, false, false) => "uint8_t",
+                (IntegerWidth::B16, true, true) => "int16_t*",
+                (IntegerWidth::B16, true, false) => "int16_t",
+                (IntegerWidth::B16, false, true) => "uint16_t*",
+                (IntegerWidth::B16, false, false) => "uint16_t",
+                (IntegerWidth::B32, true, true) => "int32_t*",
+                (IntegerWidth::B32, true, false) => "int32_t",
+                (IntegerWidth::B32, false, true) => "uint32_t*",
+                (IntegerWidth::B32, false, false) => "uint32_t",
+                (IntegerWidth::B64, true, true) => "int64_t*",
+                (IntegerWidth::B64, true, false) => "int64_t",
+                (IntegerWidth::B64, false, true) => "uint64_t*",
+                (IntegerWidth::B64, false, false) => "uint64_t",
             },
-            Type::Ptr(_) => todo!(),
+            Type::Float { width, is_ptr } => match (width, is_ptr) {
+                (FloatWidth::B32, true) => "float*",
+                (FloatWidth::B32, false) => "float",
+                (FloatWidth::B64, true) => "double*",
+                (FloatWidth::B64, false) => "double",
+            },
+            Type::Matrix { of, dimension: _ } => &format!("{}", *of.clone()),
         };
 
         write!(f, "{}", s)
@@ -170,7 +204,21 @@ impl Display for Statement {
                 name,
                 r#type,
                 value,
-            } => write!(f, "{} {name} = {};", r#type, value),
+            } => match r#type.extract_compound_literal() {
+                Some((r#type, dimension)) => {
+                    if dimension.is_empty() {
+                        write!(f, "{} {name}[] = {};", r#type, value)
+                    } else {
+                        let dimension = dimension
+                            .iter()
+                            .map(|d| format!("[{}]", d))
+                            .collect::<Vec<String>>()
+                            .join("");
+                        write!(f, "{} {name}{} = {};", r#type, dimension, value)
+                    }
+                }
+                None => write!(f, "{} {name} = {};", r#type, value),
+            },
 
             Statement::Return(expr) => write!(f, "return {};", expr),
         }
@@ -193,68 +241,48 @@ impl Display for Expr {
 
                 write!(f, "{function}({param_list})")
             }
-            Expr::Addition(first, second) => {
-                write!(f, "({} + {})", first, second)
-            }
-            Expr::Subtraction(first, second) => {
-                write!(f, "({} - {})", first, second)
-            }
-            Expr::Multiplication(first, second) => {
-                write!(f, "({} * {})", first, second)
-            }
-            Expr::Division(first, second) => {
-                write!(f, "({} / {})", first, second)
-            }
-            Expr::Modulo(first, second) => {
-                write!(f, "({} % {})", first, second)
-            }
-            Expr::And(first, second) => {
-                write!(f, "({} && {})", first, second)
-            }
-            Expr::Or(first, second) => {
-                write!(f, "({} || {})", first, second)
-            }
-            Expr::EqualTo(first, second) => {
-                write!(f, "({} == {})", first, second)
-            }
-            Expr::NotEqualTo(first, second) => {
-                write!(f, "({} != {})", first, second)
-            }
-            Expr::GreaterThan(first, second) => {
-                write!(f, "({} > {})", first, second)
-            }
-            Expr::LessThan(first, second) => {
-                write!(f, "({} < {})", first, second)
-            }
-            Expr::GreaterThanOrEqualTo(first, second) => {
-                write!(f, "({} >= {})", first, second)
-            }
-            Expr::LessThanOrEqualTo(first, second) => {
-                write!(f, "({} <= {})", first, second)
-            }
-            Expr::BitwiseAnd(first, second) => {
-                write!(f, "({} & {})", first, second)
-            }
-            Expr::BitwiseOr(first, second) => {
-                write!(f, "({} | {})", first, second)
-            }
-            Expr::BitwiseXor(first, second) => {
-                write!(f, "({} ^ {})", first, second)
-            }
-            Expr::BitwiseShiftLeft(first, second) => {
-                write!(f, "({} << {})", first, second)
-            }
-            Expr::BitwiseShiftRight(first, second) => {
-                write!(f, "({} >> {})", first, second)
-            }
-            Expr::Assignment(first, second) => {
-                write!(f, "({} = {})", first, second)
-            }
-            Expr::Not(operand) => {
-                write!(f, "!{}", operand)
-            }
-            Expr::BitwiseNot(operand) => {
-                write!(f, "~{}", operand)
+            Expr::Addition(first, second) => write!(f, "({} + {})", first, second),
+            Expr::Subtraction(first, second) => write!(f, "({} - {})", first, second),
+            Expr::Multiplication(first, second) => write!(f, "({} * {})", first, second),
+            Expr::Division(first, second) => write!(f, "({} / {})", first, second),
+            Expr::Modulo(first, second) => write!(f, "({} % {})", first, second),
+            Expr::And(first, second) => write!(f, "({} && {})", first, second),
+            Expr::Or(first, second) => write!(f, "({} || {})", first, second),
+            Expr::EqualTo(first, second) => write!(f, "({} == {})", first, second),
+            Expr::NotEqualTo(first, second) => write!(f, "({} != {})", first, second),
+            Expr::GreaterThan(first, second) => write!(f, "({} > {})", first, second),
+            Expr::LessThan(first, second) => write!(f, "({} < {})", first, second),
+            Expr::GreaterThanOrEqualTo(first, second) => write!(f, "({} >= {})", first, second),
+            Expr::LessThanOrEqualTo(first, second) => write!(f, "({} <= {})", first, second),
+            Expr::BitwiseAnd(first, second) => write!(f, "({} & {})", first, second),
+            Expr::BitwiseOr(first, second) => write!(f, "({} | {})", first, second),
+            Expr::BitwiseXor(first, second) => write!(f, "({} ^ {})", first, second),
+            Expr::BitwiseShiftLeft(first, second) => write!(f, "({} << {})", first, second),
+            Expr::BitwiseShiftRight(first, second) => write!(f, "({} >> {})", first, second),
+            Expr::Assignment(first, second) => write!(f, "({} = {})", first, second),
+            Expr::AddAssign(first, second) => write!(f, "({} += {})", first, second),
+            Expr::SubAssign(first, second) => write!(f, "({} -= {})", first, second),
+            Expr::MulAssign(first, second) => write!(f, "({} *= {})", first, second),
+            Expr::DivAssign(first, second) => write!(f, "({} /= {})", first, second),
+            Expr::ModAssign(first, second) => write!(f, "({} %= {})", first, second),
+            Expr::BAndAssign(first, second) => write!(f, "({} &= {})", first, second),
+            Expr::BOrAssign(first, second) => write!(f, "({} |= {})", first, second),
+            Expr::XorAssign(first, second) => write!(f, "({} ^= {})", first, second),
+            Expr::LeftShiftAssign(first, second) => write!(f, "({} <<= {})", first, second),
+            Expr::RightShiftAssign(first, second) => write!(f, "({} >>= {})", first, second),
+            Expr::Not(operand) => write!(f, "!{}", operand),
+            Expr::BitwiseNot(operand) => write!(f, "~{}", operand),
+            Expr::Reference(operand) => write!(f, "&{}", operand),
+            Expr::Dereference(operand) => write!(f, "*{}", operand),
+            Expr::AccessAt(first, second) => write!(f, "{}[{}]", first, second),
+            Expr::CompoundLiteral(element_list) => {
+                let element_list = element_list
+                    .iter()
+                    .map(|expr| expr.to_string())
+                    .collect::<Vec<String>>()
+                    .join(", ");
+
+                write!(f, "{{ {} }}", element_list)
             }
         }
     }

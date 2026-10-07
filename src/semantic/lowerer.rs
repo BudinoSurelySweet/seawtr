@@ -1,6 +1,8 @@
 use crate::{
     ast::data_type::{
-        Construct, Expr, FloatWidth, FnSignature, IntegerWidth, Module, Node, Statement, Type,
+        Construct,
+        Expr::{self, CompoundLiteral},
+        FloatWidth, FnSignature, IntegerWidth, Module, Node, Statement, Type,
     },
     keyword,
 };
@@ -88,50 +90,138 @@ impl<'a> Lowerer for Node<'a> {
     }
 
     fn lower_to_type(&self) -> Result<Type> {
-        let Node::AtomToken(token) = self else {
-            bail!(
-                "Tried to lower node to type but it isn't an atom \"{:?}\"",
-                self
-            )
+        let token = match self {
+            Node::AtomToken(token) => token,
+            Node::List(list) => match list {
+                [Node::AtomToken(keyword), r#type, dimension @ ..]
+                    if keyword == keyword::c_type::MATRIX =>
+                {
+                    let dimension = dimension
+                        .iter()
+                        .map(|size| match size {
+                            Node::AtomToken(size) => Ok(*size),
+                            _ => bail!("expected a str but list found"),
+                        })
+                        .collect::<Result<_>>()?;
+
+                    let matrix = Type::Matrix {
+                        of: Box::new(r#type.lower_to_type()?),
+                        dimension,
+                    };
+
+                    return Ok(matrix);
+                }
+                _ => {
+                    bail!(
+                        "Type doesn't respect the requested format of `(<array|matrix> <type> <opt size>)`"
+                    )
+                }
+            },
         };
 
         let result = match token.as_str() {
-            keyword::c_type::VOID => Type::Void,
+            keyword::c_type::VOID => Type::Void { is_ptr: false },
             keyword::c_type::U8 => Type::Int {
                 width: IntegerWidth::B8,
                 signed: false,
+                is_ptr: false,
             },
             keyword::c_type::U16 => Type::Int {
                 width: IntegerWidth::B16,
                 signed: false,
+                is_ptr: false,
             },
             keyword::c_type::U32 => Type::Int {
                 width: IntegerWidth::B32,
                 signed: false,
+                is_ptr: false,
             },
             keyword::c_type::U64 => Type::Int {
                 width: IntegerWidth::B64,
                 signed: false,
+                is_ptr: false,
             },
             keyword::c_type::I8 => Type::Int {
                 width: IntegerWidth::B8,
                 signed: true,
+                is_ptr: false,
             },
             keyword::c_type::I16 => Type::Int {
                 width: IntegerWidth::B16,
                 signed: true,
+                is_ptr: false,
             },
             keyword::c_type::I32 => Type::Int {
                 width: IntegerWidth::B32,
                 signed: true,
+                is_ptr: false,
             },
             keyword::c_type::I64 => Type::Int {
                 width: IntegerWidth::B64,
                 signed: true,
+                is_ptr: false,
             },
-            keyword::c_type::F32 => Type::Float(FloatWidth::B32),
-            keyword::c_type::F64 => Type::Float(FloatWidth::B64),
-            // TODO: Add pointers support
+            keyword::c_type::F32 => Type::Float {
+                width: FloatWidth::B32,
+                is_ptr: false,
+            },
+            keyword::c_type::F64 => Type::Float {
+                width: FloatWidth::B64,
+                is_ptr: false,
+            },
+
+            /*
+             * Pointers
+             */
+            keyword::c_type::PTR_VOID => Type::Void { is_ptr: true },
+            keyword::c_type::PTR_U8 => Type::Int {
+                width: IntegerWidth::B8,
+                signed: false,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_U16 => Type::Int {
+                width: IntegerWidth::B16,
+                signed: false,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_U32 => Type::Int {
+                width: IntegerWidth::B32,
+                signed: false,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_U64 => Type::Int {
+                width: IntegerWidth::B64,
+                signed: false,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_I8 => Type::Int {
+                width: IntegerWidth::B8,
+                signed: true,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_I16 => Type::Int {
+                width: IntegerWidth::B16,
+                signed: true,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_I32 => Type::Int {
+                width: IntegerWidth::B32,
+                signed: true,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_I64 => Type::Int {
+                width: IntegerWidth::B64,
+                signed: true,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_F32 => Type::Float {
+                width: FloatWidth::B32,
+                is_ptr: true,
+            },
+            keyword::c_type::PTR_F64 => Type::Float {
+                width: FloatWidth::B64,
+                is_ptr: true,
+            },
             _ => {
                 bail!("Unrecognized type \"{}\"", token.as_str())
             }
@@ -156,7 +246,7 @@ impl<'a> Lowerer for Node<'a> {
         let statement = match keyword.as_str() {
             keyword::VAR => {
                 let [Node::AtomToken(name), r#type, value] = keyword_body else {
-                    bail!("")
+                    bail!("Var format error: {:?}", keyword_body)
                 };
 
                 Statement::Var {
@@ -167,7 +257,7 @@ impl<'a> Lowerer for Node<'a> {
             }
             keyword::CALL => {
                 let [Node::AtomToken(function), unchecked_param_list @ ..] = keyword_body else {
-                    bail!("")
+                    bail!("call format error")
                 };
 
                 let mut param_list = Vec::new();
@@ -182,7 +272,9 @@ impl<'a> Lowerer for Node<'a> {
                 })
             }
             keyword::RETURN => {
-                let [node] = keyword_body else { bail!("") };
+                let [node] = keyword_body else {
+                    bail!("return format error")
+                };
 
                 Statement::Return(node.route_to_expr()?)
             }
@@ -263,6 +355,17 @@ impl<'a> Lowerer for Node<'a> {
             Node::List(list) => *list,
         };
 
+        if let [Node::AtomToken(operation), members @ ..] = list
+            && operation == keyword::c_type::INIT
+        {
+            let compound_literal = members
+                .iter()
+                .map(|expr| expr.route_to_expr())
+                .collect::<Result<_>>()?;
+
+            return Ok(CompoundLiteral(compound_literal));
+        }
+
         if let [
             Node::AtomToken(operation),
             Node::AtomToken(function),
@@ -286,7 +389,7 @@ impl<'a> Lowerer for Node<'a> {
             return self.lower_to_unary_expr(operation.as_str(), operand);
         }
 
-        bail!("idk what to do with this list \"{:?}\"", list)
+        unreachable!()
     }
 
     fn lower_to_fn_call_expr<'b>(&self, function: Ustr, param_list: &[Node<'b>]) -> Result<Expr> {
@@ -339,7 +442,22 @@ impl<'a> Lowerer for Node<'a> {
                 Expr::BitwiseShiftRight(first_operand, second_operand)
             }
             keyword::operator::ASSIGNMENT => Expr::Assignment(first_operand, second_operand),
-            _ => bail!("Unrecognized symbol \"{}\"", operation),
+            keyword::operator::ADD_ASSIGN => Expr::AddAssign(first_operand, second_operand),
+            keyword::operator::SUB_ASSIGN => Expr::SubAssign(first_operand, second_operand),
+            keyword::operator::MUL_ASSIGN => Expr::MulAssign(first_operand, second_operand),
+            keyword::operator::DIV_ASSIGN => Expr::DivAssign(first_operand, second_operand),
+            keyword::operator::MOD_ASSIGN => Expr::ModAssign(first_operand, second_operand),
+            keyword::operator::B_AND_ASSIGN => Expr::BAndAssign(first_operand, second_operand),
+            keyword::operator::B_OR_ASSIGN => Expr::BOrAssign(first_operand, second_operand),
+            keyword::operator::XOR_ASSIGN => Expr::XorAssign(first_operand, second_operand),
+            keyword::operator::LEFT_SHIFT_ASSIGN => {
+                Expr::LeftShiftAssign(first_operand, second_operand)
+            }
+            keyword::operator::RIGHT_SHIFT_ASSIGN => {
+                Expr::RightShiftAssign(first_operand, second_operand)
+            }
+            keyword::operator::ACCESS_AT => Expr::AccessAt(first_operand, second_operand),
+            _ => bail!("Unrecognized binary operator \"{}\"", operation),
         };
 
         Ok(op)
@@ -348,9 +466,11 @@ impl<'a> Lowerer for Node<'a> {
     fn lower_to_unary_expr(&self, operation: &str, operand: Expr) -> Result<Expr> {
         let operand = Box::new(operand);
         let op = match operation {
+            keyword::operator::REFERENCE => Expr::Reference(operand),
+            keyword::operator::DEREFERENCE => Expr::Dereference(operand),
             keyword::operator::NOT => Expr::Not(operand),
             keyword::operator::BITWISE_NOT => Expr::BitwiseNot(operand),
-            _ => bail!("Unrecognized symbol \"{}\"", operation),
+            _ => bail!("Unrecognized unary operator \"{}\"", operation),
         };
 
         Ok(op)
@@ -358,7 +478,7 @@ impl<'a> Lowerer for Node<'a> {
 
     fn route_to_construct(&self, fn_signatures: &UstrMap<FnSignature>) -> Result<Construct> {
         let Node::List(list_slice) = self else {
-            bail!("")
+            bail!("construct format error")
         };
 
         let [Node::AtomToken(keyword), keyword_body @ ..] = list_slice else {

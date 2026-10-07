@@ -3,6 +3,9 @@
  */
 
 pub mod c_type {
+    pub const INIT: &str = "init";
+    pub const MATRIX: &str = "matrix";
+
     pub const VOID: &str = "void";
     pub const U8: &str = "u8";
     pub const U16: &str = "u16";
@@ -14,6 +17,18 @@ pub mod c_type {
     pub const I64: &str = "i64";
     pub const F32: &str = "f32";
     pub const F64: &str = "f64";
+
+    pub const PTR_VOID: &str = "->void";
+    pub const PTR_U8: &str = "->u8";
+    pub const PTR_U16: &str = "->u16";
+    pub const PTR_U32: &str = "->u32";
+    pub const PTR_U64: &str = "->u64";
+    pub const PTR_I8: &str = "->i8";
+    pub const PTR_I16: &str = "->i16";
+    pub const PTR_I32: &str = "->i32";
+    pub const PTR_I64: &str = "->i64";
+    pub const PTR_F32: &str = "->f32";
+    pub const PTR_F64: &str = "->f64";
 }
 
 /*
@@ -52,6 +67,10 @@ pub const GOTO: &str = "goto";
  */
 
 pub mod operator {
+    pub const REFERENCE: &str = "->";
+    pub const DEREFERENCE: &str = "<-";
+    pub const ACCESS_AT: &str = "[]";
+
     /*
      * Arithmetic
      */
@@ -92,5 +111,14 @@ pub mod operator {
      * Assignment
      */
     pub const ASSIGNMENT: &str = "=";
-    // TODO: Add other assignment operators
+    pub const ADD_ASSIGN: &str = "+=";
+    pub const SUB_ASSIGN: &str = "-=";
+    pub const MUL_ASSIGN: &str = "*=";
+    pub const DIV_ASSIGN: &str = "/=";
+    pub const MOD_ASSIGN: &str = "%=";
+    pub const B_AND_ASSIGN: &str = "&=";
+    pub const B_OR_ASSIGN: &str = "|=";
+    pub const XOR_ASSIGN: &str = "^=";
+    pub const LEFT_SHIFT_ASSIGN: &str = "<<=";
+    pub const RIGHT_SHIFT_ASSIGN: &str = ">>=";
 }
