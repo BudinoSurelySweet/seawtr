@@ -2,7 +2,7 @@ use anyhow::Result;
 use bumpalo::Bump;
 use seawtr::{
     backend::codegen::RootGenerator, backend::writer::Writer, frontend::serializer::StrToIr,
-    semantic::fn_sign_gen::FnSignGen, semantic::lowerer::Lowerer,
+    semantic::declaration_grabber::DeclarationGrabber, semantic::lowerer::Lowerer,
 };
 use std::{fs, path::PathBuf};
 
@@ -17,7 +17,7 @@ fn main() -> Result<()> {
 
     // node_list.print();
 
-    let fn_signatures = node_list.generate_signature_list()?;
+    let fn_signatures = node_list.grab_declaration_list()?;
     let module_list = node_list.lower_from_mod_list(&fn_signatures)?;
 
     // dbg!(&module_list);

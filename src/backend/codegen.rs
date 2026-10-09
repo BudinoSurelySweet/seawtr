@@ -3,6 +3,7 @@ use ustr::{Ustr, ustr};
 use crate::{
     ast::data_type::{Construct, Expr, FloatWidth, IntegerWidth, Module, Statement, Type},
     backend::data::{CFile, CRoot},
+    semantic::decl_type::Declaration,
 };
 use std::fmt::Display;
 
@@ -89,29 +90,77 @@ impl Display for Construct {
 
                 writeln!(f, "{}", lib_list)
             }
-            Construct::Link(fn_list) => {
-                let fn_list = fn_list
+            Construct::Link(list) => {
+                let list = list
                     .iter()
-                    .map(|signature| {
-                        let param_list = signature
-                            .param_list
-                            .iter()
-                            .map(|param| format!("{}", param))
-                            .collect::<Vec<String>>()
-                            .join(", ");
+                    .map(|signature| match signature {
+                        Declaration::Fn {
+                            name,
+                            param_list,
+                            return_type,
+                        } => {
+                            let param_list = param_list
+                                .iter()
+                                .map(|param| format!("{}", param))
+                                .collect::<Vec<String>>()
+                                .join(", ");
 
-                        format!(
-                            "{} {}({});",
-                            signature.return_type, signature.name, param_list
-                        )
+                            format!("{} {}({});", return_type, name, param_list)
+                        }
+                        Declaration::Enum { name, body } => {
+                            let body = body
+                                .iter()
+                                .map(|(name, value)| {
+                                    if let Some(value) = value {
+                                        format!("{} = {},\n", name, value)
+                                    } else {
+                                        format!("{},\n", name)
+                                    }
+                                })
+                                .collect::<Vec<String>>()
+                                .join("");
+
+                            format!("typedef enum {{\n{}}} {};", body, name)
+                        }
+                        Declaration::Struct { name, body } => {
+                            let body = body
+                                .iter()
+                                .map(|(name, r#type)| format!("{} {};\n", r#type, name))
+                                .collect::<Vec<String>>()
+                                .join("");
+
+                            format!("typedef struct {{\n{}}} {};", body, name)
+                        }
                     })
                     .collect::<Vec<String>>()
                     .join("\n");
 
-                writeln!(f, "{}", fn_list)
+                writeln!(f, "{}", list)
             }
-            Construct::Struct { name: _, body: _ } => todo!(),
-            Construct::Enum { name: _, body: _ } => todo!(),
+            Construct::Struct { name, body } => {
+                let body = body
+                    .iter()
+                    .map(|(name, r#type)| format!("{} {};\n", r#type, name))
+                    .collect::<Vec<String>>()
+                    .join("");
+
+                writeln!(f, "typedef struct {{\n{}}} {};", body, name)
+            }
+            Construct::Enum { name, body } => {
+                let body = body
+                    .iter()
+                    .map(|(name, value)| {
+                        if let Some(value) = value {
+                            format!("{} = {},\n", name, value)
+                        } else {
+                            format!("{},\n", name)
+                        }
+                    })
+                    .collect::<Vec<String>>()
+                    .join("");
+
+                writeln!(f, "typedef enum {{\n{}}} {};", body, name)
+            }
             Construct::Union { name: _, body: _ } => todo!(),
         }
     }
@@ -153,6 +202,13 @@ impl Display for Type {
                 (FloatWidth::B64, false) => "double",
             },
             Type::Matrix { of, dimension: _ } => &format!("{}", *of.clone()),
+            Type::Custom { name, is_ptr } => {
+                if *is_ptr {
+                    &format!("{}*", name)
+                } else {
+                    name.as_str()
+                }
+            }
         };
 
         write!(f, "{}", s)
@@ -270,11 +326,11 @@ impl Display for Expr {
             Expr::XorAssign(first, second) => write!(f, "({} ^= {})", first, second),
             Expr::LeftShiftAssign(first, second) => write!(f, "({} <<= {})", first, second),
             Expr::RightShiftAssign(first, second) => write!(f, "({} >>= {})", first, second),
-            Expr::Not(operand) => write!(f, "!{}", operand),
-            Expr::BitwiseNot(operand) => write!(f, "~{}", operand),
-            Expr::Reference(operand) => write!(f, "&{}", operand),
-            Expr::Dereference(operand) => write!(f, "*{}", operand),
-            Expr::AccessAt(first, second) => write!(f, "{}[{}]", first, second),
+            Expr::Not(operand) => write!(f, "(!{})", operand),
+            Expr::BitwiseNot(operand) => write!(f, "(~{})", operand),
+            Expr::Reference(operand) => write!(f, "(&{})", operand),
+            Expr::Dereference(operand) => write!(f, "(*{})", operand),
+            Expr::AccessAt(first, second) => write!(f, "(*({} + {}))", first, second),
             Expr::CompoundLiteral(element_list) => {
                 let element_list = element_list
                     .iter()
@@ -284,6 +340,18 @@ impl Display for Expr {
 
                 write!(f, "{{ {} }}", element_list)
             }
+            Expr::StructInitialization(element_list) => {
+                let element_list = element_list
+                    .iter()
+                    .map(|(name, value)| format!(".{} = {}", name, value))
+                    .collect::<Vec<String>>()
+                    .join(", ");
+
+                write!(f, "{{ {} }}", element_list)
+            }
+            Expr::MemberAccess(first, second) => write!(f, "({}.{})", first, second),
+            Expr::SizeOf(operand) => write!(f, "sizeof({})", operand),
+            Expr::CastTo(r#type, operand) => write!(f, "(({}) {})", r#type, operand),
         }
     }
 }

@@ -1,16 +1,13 @@
 use crate::{
-    ast::data_type::{
-        Construct,
-        Expr::{self, CompoundLiteral},
-        FloatWidth, FnSignature, IntegerWidth, Module, Node, Statement, Type,
-    },
+    ast::data_type::{Construct, Expr, FloatWidth, IntegerWidth, Module, Node, Statement, Type},
     keyword,
+    semantic::decl_type::Declaration,
 };
 use anyhow::{Ok, Result, bail};
 use ustr::{Ustr, UstrMap};
 
-pub trait Lowerer {
-    fn lower_from_mod_list(&self, fn_signatures: &UstrMap<FnSignature>) -> Result<Vec<Module>>;
+pub trait Lowerer<'a> {
+    fn lower_from_mod_list(&self, fn_signatures: &UstrMap<Declaration>) -> Result<Vec<Module>>;
 
     fn lower_to_type(&self) -> Result<Type>;
 
@@ -19,20 +16,20 @@ pub trait Lowerer {
 
     fn route_to_expr(&self) -> Result<Expr>;
 
-    fn lower_to_fn_call_expr<'a>(&self, function: Ustr, param_list: &[Node<'a>]) -> Result<Expr>;
+    fn lower_to_fn_call_expr(&self, function: Ustr, param_list: &[Node<'a>]) -> Result<Expr>;
 
     fn lower_to_binary_expr(
         &self,
         operation: &str,
-        first_operand: Expr,
-        second_operand: Expr,
+        first_operand: &Node<'a>,
+        second_operand: &Node<'a>,
     ) -> Result<Expr>;
 
     fn lower_to_unary_expr(&self, operation: &str, operand: Expr) -> Result<Expr>;
 
-    fn route_to_construct(&self, fn_signatures: &UstrMap<FnSignature>) -> Result<Construct>;
+    fn route_to_construct(&self, fn_signatures: &UstrMap<Declaration>) -> Result<Construct>;
 
-    fn lower_to_fn_construct<'a>(
+    fn lower_to_fn_construct(
         &self,
         name: Ustr,
         raw_param_list: &[Node<'a>],
@@ -40,11 +37,11 @@ pub trait Lowerer {
         body: &Node<'a>,
     ) -> Result<Construct>;
 
-    fn lower_to_use_construct<'a>(&self, lib_list: &[Node<'a>]) -> Result<Construct>;
+    fn lower_to_use_construct(&self, lib_list: &[Node<'a>]) -> Result<Construct>;
 
-    fn lower_to_link_construct<'a>(
+    fn lower_to_link_construct(
         &self,
-        fn_signatures: &UstrMap<FnSignature>,
+        decl_list: &UstrMap<Declaration>,
         link_list: &[Node<'a>],
     ) -> Result<Construct>;
 
@@ -55,8 +52,8 @@ pub trait Lowerer {
     fn lower_to_union_construct(&self) -> Result<Construct>;
 }
 
-impl<'a> Lowerer for Node<'a> {
-    fn lower_from_mod_list(&self, fn_signatures: &UstrMap<FnSignature>) -> Result<Vec<Module>> {
+impl<'a> Lowerer<'a> for Node<'a> {
+    fn lower_from_mod_list(&self, decl_list: &UstrMap<Declaration>) -> Result<Vec<Module>> {
         let Node::List(list) = *self else {
             bail!("Can't lower the mod list because the node isn't a list.")
         };
@@ -75,7 +72,7 @@ impl<'a> Lowerer for Node<'a> {
 
             let module_body: Vec<Construct> = body
                 .iter()
-                .map(|node| node.route_to_construct(fn_signatures))
+                .map(|node| node.route_to_construct(decl_list))
                 .collect::<Result<_>>()?;
 
             let module = Module {
@@ -90,9 +87,14 @@ impl<'a> Lowerer for Node<'a> {
     }
 
     fn lower_to_type(&self) -> Result<Type> {
-        let token = match self {
-            Node::AtomToken(token) => token,
+        let (token, is_ptr) = match self {
+            Node::AtomToken(token) => (token, false),
             Node::List(list) => match list {
+                [Node::AtomToken(keyword), Node::AtomToken(token)]
+                    if keyword == keyword::operator::REFERENCE =>
+                {
+                    (token, true)
+                }
                 [Node::AtomToken(keyword), r#type, dimension @ ..]
                     if keyword == keyword::c_type::MATRIX =>
                 {
@@ -120,111 +122,59 @@ impl<'a> Lowerer for Node<'a> {
         };
 
         let result = match token.as_str() {
-            keyword::c_type::VOID => Type::Void { is_ptr: false },
+            keyword::c_type::VOID => Type::Void { is_ptr },
             keyword::c_type::U8 => Type::Int {
                 width: IntegerWidth::B8,
                 signed: false,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::U16 => Type::Int {
                 width: IntegerWidth::B16,
                 signed: false,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::U32 => Type::Int {
                 width: IntegerWidth::B32,
                 signed: false,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::U64 => Type::Int {
                 width: IntegerWidth::B64,
                 signed: false,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::I8 => Type::Int {
                 width: IntegerWidth::B8,
                 signed: true,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::I16 => Type::Int {
                 width: IntegerWidth::B16,
                 signed: true,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::I32 => Type::Int {
                 width: IntegerWidth::B32,
                 signed: true,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::I64 => Type::Int {
                 width: IntegerWidth::B64,
                 signed: true,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::F32 => Type::Float {
                 width: FloatWidth::B32,
-                is_ptr: false,
+                is_ptr,
             },
             keyword::c_type::F64 => Type::Float {
                 width: FloatWidth::B64,
-                is_ptr: false,
+                is_ptr,
             },
-
-            /*
-             * Pointers
-             */
-            keyword::c_type::PTR_VOID => Type::Void { is_ptr: true },
-            keyword::c_type::PTR_U8 => Type::Int {
-                width: IntegerWidth::B8,
-                signed: false,
-                is_ptr: true,
+            _ => Type::Custom {
+                name: *token,
+                is_ptr,
             },
-            keyword::c_type::PTR_U16 => Type::Int {
-                width: IntegerWidth::B16,
-                signed: false,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_U32 => Type::Int {
-                width: IntegerWidth::B32,
-                signed: false,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_U64 => Type::Int {
-                width: IntegerWidth::B64,
-                signed: false,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_I8 => Type::Int {
-                width: IntegerWidth::B8,
-                signed: true,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_I16 => Type::Int {
-                width: IntegerWidth::B16,
-                signed: true,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_I32 => Type::Int {
-                width: IntegerWidth::B32,
-                signed: true,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_I64 => Type::Int {
-                width: IntegerWidth::B64,
-                signed: true,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_F32 => Type::Float {
-                width: FloatWidth::B32,
-                is_ptr: true,
-            },
-            keyword::c_type::PTR_F64 => Type::Float {
-                width: FloatWidth::B64,
-                is_ptr: true,
-            },
-            _ => {
-                bail!("Unrecognized type \"{}\"", token.as_str())
-            }
         };
 
         Ok(result)
@@ -358,12 +308,33 @@ impl<'a> Lowerer for Node<'a> {
         if let [Node::AtomToken(operation), members @ ..] = list
             && operation == keyword::c_type::INIT
         {
-            let compound_literal = members
-                .iter()
-                .map(|expr| expr.route_to_expr())
-                .collect::<Result<_>>()?;
+            match members[0] {
+                Node::List(_) => {
+                    let compound_literal: Vec<(Ustr, Expr)> = members
+                        .iter()
+                        .map(|list| {
+                            let Node::List(list) = *list else { bail!("") };
 
-            return Ok(CompoundLiteral(compound_literal));
+                            match list {
+                                [Node::AtomToken(name), value] => {
+                                    Ok((*name, value.route_to_expr()?))
+                                }
+                                _ => todo!(),
+                            }
+                        })
+                        .collect::<Result<_>>()?;
+
+                    return Ok(Expr::StructInitialization(compound_literal));
+                }
+                Node::AtomToken(_) => {
+                    let compound_literal = members
+                        .iter()
+                        .map(|expr| expr.route_to_expr())
+                        .collect::<Result<_>>()?;
+
+                    return Ok(Expr::CompoundLiteral(compound_literal));
+                }
+            };
         }
 
         if let [
@@ -377,9 +348,6 @@ impl<'a> Lowerer for Node<'a> {
         }
 
         if let [Node::AtomToken(operation), first_operand, second_operand] = list {
-            let first_operand = first_operand.route_to_expr()?;
-            let second_operand = second_operand.route_to_expr()?;
-
             return self.lower_to_binary_expr(operation.as_str(), first_operand, second_operand);
         }
 
@@ -409,54 +377,140 @@ impl<'a> Lowerer for Node<'a> {
     fn lower_to_binary_expr(
         &self,
         operation: &str,
-        first_operand: Expr,
-        second_operand: Expr,
+        first: &Node<'a>,
+        second: &Node<'a>,
     ) -> Result<Expr> {
-        let first_operand = Box::new(first_operand);
-        let second_operand = Box::new(second_operand);
+        // let first = Box::new(first.route_to_expr()?);
+        // let second = Box::new(second.route_to_expr()?);
+
         let op = match operation {
-            keyword::operator::ADD => Expr::Addition(first_operand, second_operand),
-            keyword::operator::SUB => Expr::Subtraction(first_operand, second_operand),
-            keyword::operator::MUL => Expr::Multiplication(first_operand, second_operand),
-            keyword::operator::DIV => Expr::Division(first_operand, second_operand),
-            keyword::operator::MODULO => Expr::Modulo(first_operand, second_operand),
-            keyword::operator::AND => Expr::And(first_operand, second_operand),
-            keyword::operator::OR => Expr::Or(first_operand, second_operand),
-            keyword::operator::EQUAL_TO => Expr::EqualTo(first_operand, second_operand),
-            keyword::operator::NOT_EQUAL_TO => Expr::NotEqualTo(first_operand, second_operand),
-            keyword::operator::GREATER_THAN => Expr::GreaterThan(first_operand, second_operand),
-            keyword::operator::LESS_THAN => Expr::LessThan(first_operand, second_operand),
-            keyword::operator::GREATER_THAN_OR_EQUAL_TO => {
-                Expr::GreaterThanOrEqualTo(first_operand, second_operand)
+            keyword::operator::ADD => Expr::Addition(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::SUB => Expr::Subtraction(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::MUL => Expr::Multiplication(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::DIV => Expr::Division(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::MODULO => Expr::Modulo(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::AND => Expr::And(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::OR => Expr::Or(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::EQUAL_TO => Expr::EqualTo(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::NOT_EQUAL_TO => Expr::NotEqualTo(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::GREATER_THAN => Expr::GreaterThan(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::LESS_THAN => Expr::LessThan(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::GREATER_THAN_OR_EQUAL_TO => Expr::GreaterThanOrEqualTo(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::LESS_THAN_OR_EQUAL_TO => Expr::LessThanOrEqualTo(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::BITWISE_AND => Expr::BitwiseAnd(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::BITWISE_OR => Expr::BitwiseOr(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::BITWISE_XOR => Expr::BitwiseXor(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::BITWISE_SHIFT_LEFT => Expr::BitwiseShiftLeft(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::BITWISE_SHIFT_RIGHT => Expr::BitwiseShiftRight(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::ASSIGNMENT => Expr::Assignment(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::ADD_ASSIGN => Expr::AddAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::SUB_ASSIGN => Expr::SubAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::MUL_ASSIGN => Expr::MulAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::DIV_ASSIGN => Expr::DivAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::MOD_ASSIGN => Expr::ModAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::B_AND_ASSIGN => Expr::BAndAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::B_OR_ASSIGN => Expr::BOrAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::XOR_ASSIGN => Expr::XorAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::LEFT_SHIFT_ASSIGN => Expr::LeftShiftAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::RIGHT_SHIFT_ASSIGN => Expr::RightShiftAssign(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::ACCESS_AT => Expr::AccessAt(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::MEMBER_ACCESS => Expr::MemberAccess(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
+            keyword::operator::CAST_TO => {
+                Expr::CastTo(first.lower_to_type()?, Box::new(second.route_to_expr()?))
             }
-            keyword::operator::LESS_THAN_OR_EQUAL_TO => {
-                Expr::LessThanOrEqualTo(first_operand, second_operand)
-            }
-            keyword::operator::BITWISE_AND => Expr::BitwiseAnd(first_operand, second_operand),
-            keyword::operator::BITWISE_OR => Expr::BitwiseOr(first_operand, second_operand),
-            keyword::operator::BITWISE_XOR => Expr::BitwiseXor(first_operand, second_operand),
-            keyword::operator::BITWISE_SHIFT_LEFT => {
-                Expr::BitwiseShiftLeft(first_operand, second_operand)
-            }
-            keyword::operator::BITWISE_SHIFT_RIGHT => {
-                Expr::BitwiseShiftRight(first_operand, second_operand)
-            }
-            keyword::operator::ASSIGNMENT => Expr::Assignment(first_operand, second_operand),
-            keyword::operator::ADD_ASSIGN => Expr::AddAssign(first_operand, second_operand),
-            keyword::operator::SUB_ASSIGN => Expr::SubAssign(first_operand, second_operand),
-            keyword::operator::MUL_ASSIGN => Expr::MulAssign(first_operand, second_operand),
-            keyword::operator::DIV_ASSIGN => Expr::DivAssign(first_operand, second_operand),
-            keyword::operator::MOD_ASSIGN => Expr::ModAssign(first_operand, second_operand),
-            keyword::operator::B_AND_ASSIGN => Expr::BAndAssign(first_operand, second_operand),
-            keyword::operator::B_OR_ASSIGN => Expr::BOrAssign(first_operand, second_operand),
-            keyword::operator::XOR_ASSIGN => Expr::XorAssign(first_operand, second_operand),
-            keyword::operator::LEFT_SHIFT_ASSIGN => {
-                Expr::LeftShiftAssign(first_operand, second_operand)
-            }
-            keyword::operator::RIGHT_SHIFT_ASSIGN => {
-                Expr::RightShiftAssign(first_operand, second_operand)
-            }
-            keyword::operator::ACCESS_AT => Expr::AccessAt(first_operand, second_operand),
             _ => bail!("Unrecognized binary operator \"{}\"", operation),
         };
 
@@ -468,6 +522,7 @@ impl<'a> Lowerer for Node<'a> {
         let op = match operation {
             keyword::operator::REFERENCE => Expr::Reference(operand),
             keyword::operator::DEREFERENCE => Expr::Dereference(operand),
+            keyword::operator::SIZE_OF => Expr::SizeOf(operand),
             keyword::operator::NOT => Expr::Not(operand),
             keyword::operator::BITWISE_NOT => Expr::BitwiseNot(operand),
             _ => bail!("Unrecognized unary operator \"{}\"", operation),
@@ -476,7 +531,7 @@ impl<'a> Lowerer for Node<'a> {
         Ok(op)
     }
 
-    fn route_to_construct(&self, fn_signatures: &UstrMap<FnSignature>) -> Result<Construct> {
+    fn route_to_construct(&self, decl_list: &UstrMap<Declaration>) -> Result<Construct> {
         let Node::List(list_slice) = self else {
             bail!("construct format error")
         };
@@ -500,7 +555,7 @@ impl<'a> Lowerer for Node<'a> {
                 }
             }
             keyword::USE => self.lower_to_use_construct(keyword_body),
-            keyword::LINK => self.lower_to_link_construct(fn_signatures, keyword_body),
+            keyword::LINK => self.lower_to_link_construct(decl_list, keyword_body),
             keyword::STRUCT => self.lower_to_struct_construct(),
             keyword::ENUM => self.lower_to_enum_construct(),
             keyword::UNION => self.lower_to_union_construct(),
@@ -568,32 +623,79 @@ impl<'a> Lowerer for Node<'a> {
 
     fn lower_to_link_construct<'b>(
         &self,
-        fn_signatures: &UstrMap<FnSignature>,
+        decl_list: &UstrMap<Declaration>,
         link_list: &[Node<'b>],
     ) -> Result<Construct> {
-        let mut fn_signatures_data: Vec<FnSignature> = Vec::new();
+        let mut decl_list_data: Vec<Declaration> = Vec::new();
 
-        for fn_name in link_list {
-            let Node::AtomToken(fn_name) = fn_name else {
+        for name in link_list {
+            let Node::AtomToken(fn_name) = name else {
                 bail!("Expected function name")
             };
 
-            let Some(signature) = fn_signatures.get(fn_name) else {
-                bail!("Function \"{}\" not found", fn_name)
+            let Some(signature) = decl_list.get(fn_name) else {
+                bail!("Object \"{}\" not found", fn_name)
             };
 
-            fn_signatures_data.push(signature.clone());
+            decl_list_data.push(signature.clone());
         }
 
-        Ok(Construct::Link(fn_signatures_data))
+        Ok(Construct::Link(decl_list_data))
     }
 
     fn lower_to_struct_construct(&self) -> Result<Construct> {
-        todo!()
+        let Node::List(list) = self else { bail!("") };
+
+        let [_keyword, Node::AtomToken(name), body @ ..] = list else {
+            bail!("Parse error of struct construct")
+        };
+
+        let name = *name;
+        let body = body
+            .iter()
+            .map(|item| {
+                let Node::List(list) = item else {
+                    bail!("Expected a list of `(<name> <type>)` {:?}", item)
+                };
+
+                match list {
+                    [Node::AtomToken(name), r#type] => Ok((*name, r#type.lower_to_type()?)),
+                    _ => bail!("Item inside struct got a syntax error"),
+                }
+            })
+            .collect::<Result<_>>()?;
+
+        let result = Construct::Struct { name, body };
+
+        Ok(result)
     }
 
     fn lower_to_enum_construct(&self) -> Result<Construct> {
-        todo!()
+        let Node::List(list) = self else { bail!("") };
+
+        let [_keyword, Node::AtomToken(name), body @ ..] = list else {
+            bail!("Parse error of enum construct")
+        };
+
+        let name = *name;
+        let body = body
+            .iter()
+            .map(|item| {
+                let Node::List(list) = item else {
+                    bail!("Expected a list of `(<name> <value>)` {:?}", item)
+                };
+
+                match list {
+                    [Node::AtomToken(name), Node::AtomToken(value)] => Ok((*name, Some(*value))),
+                    [Node::AtomToken(name)] => Ok((*name, None)),
+                    _ => bail!("Item inside enum got a syntax error"),
+                }
+            })
+            .collect::<Result<_>>()?;
+
+        let result = Construct::Enum { name, body };
+
+        Ok(result)
     }
 
     fn lower_to_union_construct(&self) -> Result<Construct> {

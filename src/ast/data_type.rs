@@ -1,5 +1,7 @@
 use ustr::Ustr;
 
+use crate::semantic::decl_type::Declaration;
+
 /*
  * First pass of the IR (Intermediate Rappresentation)
  */
@@ -46,6 +48,10 @@ pub enum Type {
         of: Box<Type>,
         dimension: Vec<Ustr>,
     },
+    Custom {
+        name: Ustr,
+        is_ptr: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -80,6 +86,7 @@ pub enum Expr {
         param_list: Vec<Expr>,
     },
     CompoundLiteral(Vec<Expr>),
+    StructInitialization(Vec<(Ustr, Expr)>),
 
     /*
      * Binary expressions
@@ -114,6 +121,7 @@ pub enum Expr {
     LeftShiftAssign(Box<Expr>, Box<Expr>),
     RightShiftAssign(Box<Expr>, Box<Expr>),
     AccessAt(Box<Expr>, Box<Expr>),
+    MemberAccess(Box<Expr>, Box<Expr>),
 
     /*
      * Unary expressions
@@ -122,6 +130,8 @@ pub enum Expr {
     BitwiseNot(Box<Expr>),
     Reference(Box<Expr>),
     Dereference(Box<Expr>),
+    SizeOf(Box<Expr>),
+    CastTo(Type, Box<Expr>),
 }
 
 #[derive(Debug)]
@@ -133,10 +143,10 @@ pub enum Construct {
         body: Vec<Statement>,
     },
     Use(Vec<Ustr>),
-    Link(Vec<FnSignature>),
+    Link(Vec<Declaration>),
     Enum {
         name: Ustr,
-        body: Vec<(Ustr, i32)>, // WARN: Check if enums' values can be of an other type (maybe in C23)
+        body: Vec<(Ustr, Option<Ustr>)>, // WARN: Check if enums' values can be of an other type (maybe in C23)
     },
     Struct {
         name: Ustr,
@@ -152,11 +162,4 @@ pub enum Construct {
 pub struct Module {
     pub name: Ustr,
     pub body: Vec<Construct>,
-}
-
-#[derive(Clone, Debug)]
-pub struct FnSignature {
-    pub name: Ustr,
-    pub param_list: Vec<Type>,
-    pub return_type: Type,
 }
