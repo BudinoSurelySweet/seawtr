@@ -1,13 +1,14 @@
-use crate::ast::data_type::Node;
+use crate::ast::data_type::PreMacroNode;
 use anyhow::Result;
 use bumpalo::Bump;
+use ustr::ustr;
 
 trait SplitConserveDiscard {
     fn split_conserve_discard(&self, keep: &[char], discard: &[char]) -> Vec<&str>;
 }
 
 pub trait StrToIr {
-    fn to_ir<'a>(&'a self, arena: &'a Bump) -> Result<Node<'a>>;
+    fn to_ir<'a>(&'a self, arena: &'a Bump) -> Result<PreMacroNode<'a>>;
 }
 
 impl SplitConserveDiscard for str {
@@ -64,8 +65,9 @@ impl SplitConserveDiscard for str {
 }
 
 impl StrToIr for str {
-    fn to_ir<'a>(&'a self, arena: &'a Bump) -> Result<Node<'a>> {
-        let sanatized_ir = self.split_conserve_discard(&['(', ')'], &[' ', '\n', '\t']);
+    fn to_ir<'a>(&'a self, arena: &'a Bump) -> Result<PreMacroNode<'a>> {
+        let sanatized_ir =
+            self.split_conserve_discard(&['(', ')', '[', ']', '{', '}'], &[' ', '\n', '\t']);
         let mut scope_stack = vec![Vec::new()];
 
         for pre_node in sanatized_ir {
@@ -78,12 +80,34 @@ impl StrToIr for str {
                         && let Some(new_last) = scope_stack.last_mut()
                     {
                         let slice = arena.alloc_slice_fill_iter(old_last);
-                        new_last.push(Node::from(slice));
+                        new_last.push(PreMacroNode::List(slice));
+                    }
+                }
+                _ if pre_node == "[" => {
+                    scope_stack.push(Vec::new());
+                }
+                _ if pre_node == "]" => {
+                    if let Some(old_last) = scope_stack.pop()
+                        && let Some(new_last) = scope_stack.last_mut()
+                    {
+                        let slice = arena.alloc_slice_fill_iter(old_last);
+                        new_last.push(PreMacroNode::MacroList(slice));
+                    }
+                }
+                _ if pre_node == "{" => {
+                    scope_stack.push(Vec::new());
+                }
+                _ if pre_node == "}" => {
+                    if let Some(old_last) = scope_stack.pop()
+                        && let Some(new_last) = scope_stack.last_mut()
+                    {
+                        let slice = arena.alloc_slice_fill_iter(old_last);
+                        new_last.push(PreMacroNode::ScopeList(slice));
                     }
                 }
                 _ => {
                     if let Some(last) = scope_stack.last_mut() {
-                        last.push(Node::from(pre_node));
+                        last.push(PreMacroNode::AtomToken(ustr(pre_node)));
                     }
                 }
             }
@@ -92,7 +116,7 @@ impl StrToIr for str {
         let node_list = scope_stack.pop().unwrap_or_default();
         let node_list = arena.alloc_slice_fill_iter(node_list);
 
-        let module = Node::from(node_list);
+        let module = PreMacroNode::List(node_list);
 
         Ok(module)
     }

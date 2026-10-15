@@ -1,15 +1,23 @@
-use ustr::Ustr;
-
 use crate::semantic::decl_type::Declaration;
+use ustr::Ustr;
 
 /*
  * First pass of the IR (Intermediate Rappresentation)
  */
 
-#[derive(PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
+pub enum PreMacroNode<'a> {
+    AtomToken(Ustr),
+    List(&'a [PreMacroNode<'a>]),
+    MacroList(&'a [PreMacroNode<'a>]),
+    ScopeList(&'a [PreMacroNode<'a>]),
+}
+
+#[derive(Clone, PartialEq, Debug)]
 pub enum Node<'a> {
     AtomToken(Ustr),
     List(&'a [Node<'a>]),
+    ScopeList(&'a [Node<'a>]),
 }
 
 /*
@@ -48,7 +56,7 @@ pub enum Type {
         of: Box<Type>,
         dimension: Vec<Ustr>,
     },
-    Custom {
+    UserDefined {
         name: Ustr,
         is_ptr: bool,
     },
@@ -76,6 +84,7 @@ pub enum Statement {
     Continue, // TODO: Add named loops and `continue <loop_name>`
     Label(Ustr),
     Goto(Ustr),
+    Scope(Vec<Statement>),
 }
 
 #[derive(Debug)]
@@ -143,6 +152,7 @@ pub enum Construct {
         body: Vec<Statement>,
     },
     Use(Vec<Ustr>),
+    SysUse(Vec<Ustr>),
     Link(Vec<Declaration>),
     Enum {
         name: Ustr,

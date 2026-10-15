@@ -7,7 +7,7 @@ use anyhow::{Ok, Result, bail};
 use ustr::{Ustr, UstrMap};
 
 pub trait Lowerer<'a> {
-    fn lower_from_mod_list(&self, fn_signatures: &UstrMap<Declaration>) -> Result<Vec<Module>>;
+    fn lower_from_mod_list(&self, declarations: &UstrMap<Declaration>) -> Result<Vec<Module>>;
 
     fn lower_to_type(&self) -> Result<Type>;
 
@@ -39,21 +39,23 @@ pub trait Lowerer<'a> {
 
     fn lower_to_use_construct(&self, lib_list: &[Node<'a>]) -> Result<Construct>;
 
+    fn lower_to_sys_use_construct(&self, lib_list: &[Node<'a>]) -> Result<Construct>;
+
     fn lower_to_link_construct(
         &self,
         decl_list: &UstrMap<Declaration>,
         link_list: &[Node<'a>],
     ) -> Result<Construct>;
 
-    fn lower_to_struct_construct(&self) -> Result<Construct>;
+    fn lower_to_struct_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct>;
 
-    fn lower_to_enum_construct(&self) -> Result<Construct>;
+    fn lower_to_enum_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct>;
 
-    fn lower_to_union_construct(&self) -> Result<Construct>;
+    fn lower_to_union_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct>;
 }
 
 impl<'a> Lowerer<'a> for Node<'a> {
-    fn lower_from_mod_list(&self, decl_list: &UstrMap<Declaration>) -> Result<Vec<Module>> {
+    fn lower_from_mod_list(&self, declarations: &UstrMap<Declaration>) -> Result<Vec<Module>> {
         let Node::List(list) = *self else {
             bail!("Can't lower the mod list because the node isn't a list.")
         };
@@ -72,7 +74,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
 
             let module_body: Vec<Construct> = body
                 .iter()
-                .map(|node| node.route_to_construct(decl_list))
+                .map(|node| node.route_to_construct(declarations))
                 .collect::<Result<_>>()?;
 
             let module = Module {
@@ -119,6 +121,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
                     )
                 }
             },
+            Node::ScopeList(_) => todo!(),
         };
 
         let result = match token.as_str() {
@@ -171,7 +174,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
                 width: FloatWidth::B64,
                 is_ptr,
             },
-            _ => Type::Custom {
+            _ => Type::UserDefined {
                 name: *token,
                 is_ptr,
             },
@@ -181,6 +184,15 @@ impl<'a> Lowerer<'a> for Node<'a> {
     }
 
     fn lower_to_statement(&self) -> Result<Statement> {
+        if let Node::ScopeList(statements) = self {
+            let statements = statements
+                .iter()
+                .map(|s| s.lower_to_statement())
+                .collect::<Result<_>>()?;
+
+            return Ok(Statement::Scope(statements));
+        }
+
         let Node::List(list_slice) = self else {
             bail!("The given node isn't a list")
         };
@@ -190,7 +202,10 @@ impl<'a> Lowerer<'a> for Node<'a> {
         }
 
         let [Node::AtomToken(keyword), keyword_body @ ..] = list_slice else {
-            bail!("Error while unpacking the list into a construct.")
+            bail!(
+                "Error while unpacking the list into a construct. \"{:?}\"",
+                list_slice
+            )
         };
 
         let statement = match keyword.as_str() {
@@ -229,7 +244,12 @@ impl<'a> Lowerer<'a> for Node<'a> {
                 Statement::Return(node.route_to_expr()?)
             }
             keyword::IF => {
-                let [cond, Node::List(true_path), Node::List(false_path)] = keyword_body else {
+                let [
+                    cond,
+                    Node::ScopeList(true_path),
+                    Node::ScopeList(false_path),
+                ] = keyword_body
+                else {
                     bail!("If's signature is incorrect")
                 };
 
@@ -250,7 +270,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
                 }
             }
             keyword::WHILE => {
-                let [cond, Node::List(body)] = keyword_body else {
+                let [cond, Node::ScopeList(body)] = keyword_body else {
                     bail!("While's signature is incorrect")
                 };
 
@@ -303,6 +323,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
         let list = match self {
             Node::AtomToken(value) => return Ok(Expr::Value(*value)),
             Node::List(list) => *list,
+            Node::ScopeList(_) => todo!(),
         };
 
         if let [Node::AtomToken(operation), members @ ..] = list
@@ -334,6 +355,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
 
                     return Ok(Expr::CompoundLiteral(compound_literal));
                 }
+                Node::ScopeList(_) => todo!(),
             };
         }
 
@@ -357,7 +379,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
             return self.lower_to_unary_expr(operation.as_str(), operand);
         }
 
-        unreachable!()
+        unreachable!("{:?}", list)
     }
 
     fn lower_to_fn_call_expr<'b>(&self, function: Ustr, param_list: &[Node<'b>]) -> Result<Expr> {
@@ -537,7 +559,10 @@ impl<'a> Lowerer<'a> for Node<'a> {
         };
 
         let [Node::AtomToken(keyword), keyword_body @ ..] = list_slice else {
-            bail!("Error while unpacking the list into a construct.")
+            bail!(
+                "Error while unpacking the list into a construct. \"{:?}\"",
+                list_slice
+            )
         };
 
         match keyword.as_str() {
@@ -555,10 +580,29 @@ impl<'a> Lowerer<'a> for Node<'a> {
                 }
             }
             keyword::USE => self.lower_to_use_construct(keyword_body),
+            keyword::SYS_USE => self.lower_to_sys_use_construct(keyword_body),
             keyword::LINK => self.lower_to_link_construct(decl_list, keyword_body),
-            keyword::STRUCT => self.lower_to_struct_construct(),
-            keyword::ENUM => self.lower_to_enum_construct(),
-            keyword::UNION => self.lower_to_union_construct(),
+            keyword::STRUCT => {
+                if let Node::List([_keyword, Node::AtomToken(name), body @ ..]) = self {
+                    Node::lower_to_struct_construct(*name, body)
+                } else {
+                    bail!("Struct format error")
+                }
+            }
+            keyword::ENUM => {
+                if let Node::List([_keyword, Node::AtomToken(name), body @ ..]) = self {
+                    Node::lower_to_enum_construct(*name, body)
+                } else {
+                    bail!("Enum format error")
+                }
+            }
+            keyword::UNION => {
+                if let Node::List([_keyword, Node::AtomToken(name), body @ ..]) = self {
+                    Node::lower_to_union_construct(*name, body)
+                } else {
+                    bail!("Union format error")
+                }
+            }
             _ => {
                 bail!("Unrecognized keyword \"{}\"", keyword);
             }
@@ -572,7 +616,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
         return_type: &Node<'b>,
         body: &Node<'b>,
     ) -> Result<Construct> {
-        let Node::List(body) = body else {
+        let Node::ScopeList(body) = body else {
             bail!(
                 "The body of the function \"{}\" is not a list of statement.",
                 name
@@ -614,11 +658,27 @@ impl<'a> Lowerer<'a> for Node<'a> {
             .iter()
             .map(|lib| match lib {
                 Node::AtomToken(lib) => Ok(*lib),
-                Node::List(list) => bail!("Expected a library's name but found \"{:?}\"", list),
+                Node::List(list) | Node::ScopeList(list) => {
+                    bail!("Expected a library's name but found \"{:?}\"", list)
+                }
             })
             .collect::<Result<_>>()?;
 
         Ok(Construct::Use(lib_list))
+    }
+
+    fn lower_to_sys_use_construct(&self, lib_list: &[Node<'a>]) -> Result<Construct> {
+        let lib_list: Vec<Ustr> = lib_list
+            .iter()
+            .map(|lib| match lib {
+                Node::AtomToken(lib) => Ok(*lib),
+                Node::List(list) | Node::ScopeList(list) => {
+                    bail!("Expected a library's name but found \"{:?}\"", list)
+                }
+            })
+            .collect::<Result<_>>()?;
+
+        Ok(Construct::SysUse(lib_list))
     }
 
     fn lower_to_link_construct<'b>(
@@ -643,19 +703,15 @@ impl<'a> Lowerer<'a> for Node<'a> {
         Ok(Construct::Link(decl_list_data))
     }
 
-    fn lower_to_struct_construct(&self) -> Result<Construct> {
-        let Node::List(list) = self else { bail!("") };
-
-        let [_keyword, Node::AtomToken(name), body @ ..] = list else {
-            bail!("Parse error of struct construct")
-        };
-
-        let name = *name;
+    fn lower_to_struct_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct> {
         let body = body
             .iter()
             .map(|item| {
                 let Node::List(list) = item else {
-                    bail!("Expected a list of `(<name> <type>)` {:?}", item)
+                    bail!(
+                        "Expected a list of `(<name> <type>)` for struct member body: {:?}",
+                        item
+                    )
                 };
 
                 match list {
@@ -670,19 +726,15 @@ impl<'a> Lowerer<'a> for Node<'a> {
         Ok(result)
     }
 
-    fn lower_to_enum_construct(&self) -> Result<Construct> {
-        let Node::List(list) = self else { bail!("") };
-
-        let [_keyword, Node::AtomToken(name), body @ ..] = list else {
-            bail!("Parse error of enum construct")
-        };
-
-        let name = *name;
+    fn lower_to_enum_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct> {
         let body = body
             .iter()
             .map(|item| {
                 let Node::List(list) = item else {
-                    bail!("Expected a list of `(<name> <value>)` {:?}", item)
+                    bail!(
+                        "Expected a list of `(<name> <value>)` for enum body: {:?}",
+                        item
+                    )
                 };
 
                 match list {
@@ -698,7 +750,26 @@ impl<'a> Lowerer<'a> for Node<'a> {
         Ok(result)
     }
 
-    fn lower_to_union_construct(&self) -> Result<Construct> {
-        todo!()
+    fn lower_to_union_construct(name: Ustr, body: &[Node<'a>]) -> Result<Construct> {
+        let body = body
+            .iter()
+            .map(|item| {
+                let Node::List(list) = item else {
+                    bail!(
+                        "Expected a list of `(<name> <type>)` for union body: {:?}",
+                        item
+                    )
+                };
+
+                match list {
+                    [Node::AtomToken(name), r#type] => Ok((*name, r#type.lower_to_type()?)),
+                    _ => bail!("Item inside union got a syntax error"),
+                }
+            })
+            .collect::<Result<_>>()?;
+
+        let result = Construct::Union { name, body };
+
+        Ok(result)
     }
 }

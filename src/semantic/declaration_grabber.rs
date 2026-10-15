@@ -18,6 +18,8 @@ pub trait DeclarationGrabber<'a> {
     fn grab_enum(name: Ustr, body: &[Node<'a>]) -> Result<Declaration>;
 
     fn grab_struct(name: Ustr, body: &[Node<'a>]) -> Result<Declaration>;
+
+    fn grab_union(name: Ustr, body: &[Node<'a>]) -> Result<Declaration>;
 }
 
 impl<'a> DeclarationGrabber<'a> for Node<'a> {
@@ -89,6 +91,18 @@ impl<'a> DeclarationGrabber<'a> for Node<'a> {
                         }
                         _ => continue,
                     },
+                    keyword::UNION => match body {
+                        [Node::AtomToken(name), body @ ..] => {
+                            if declaration_map.contains_key(name) {
+                                bail!("There are multiple declaration of \"{}\"", name)
+                            }
+
+                            let e = Node::grab_union(*name, body)?;
+
+                            (*name, e)
+                        }
+                        _ => continue,
+                    },
                     _ => continue,
                 };
 
@@ -133,7 +147,10 @@ impl<'a> DeclarationGrabber<'a> for Node<'a> {
             .iter()
             .map(|item| {
                 let Node::List(list) = item else {
-                    bail!("Expected a list of `(<name> <value>)` {:?}", item)
+                    bail!(
+                        "Expected a list of `(<name> <value>)` for enum body: {:?}",
+                        item
+                    )
                 };
 
                 match list {
@@ -154,7 +171,10 @@ impl<'a> DeclarationGrabber<'a> for Node<'a> {
             .iter()
             .map(|item| {
                 let Node::List(list) = item else {
-                    bail!("Expected a list of `(<name> <type>)` {:?}", item)
+                    bail!(
+                        "Expected a list of `(<name> <type>)` for struct body: {:?}",
+                        item
+                    )
                 };
 
                 match list {
@@ -165,6 +185,29 @@ impl<'a> DeclarationGrabber<'a> for Node<'a> {
             .collect::<Result<_>>()?;
 
         let decl = Declaration::Struct { name, body };
+
+        Ok(decl)
+    }
+
+    fn grab_union(name: Ustr, body: &[Node<'a>]) -> Result<Declaration> {
+        let body: Vec<(Ustr, Type)> = body
+            .iter()
+            .map(|item| {
+                let Node::List(list) = item else {
+                    bail!(
+                        "Expected a list of `(<name> <type>)` for union body: {:?}",
+                        item
+                    )
+                };
+
+                match list {
+                    [Node::AtomToken(name), r#type] => Ok((*name, r#type.lower_to_type()?)),
+                    _ => bail!("Item inside union got a syntax error"),
+                }
+            })
+            .collect::<Result<_>>()?;
+
+        let decl = Declaration::Union { name, body };
 
         Ok(decl)
     }

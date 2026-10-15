@@ -1,3 +1,7 @@
+pub const MACRO: &str = "macro";
+pub const PATTERN_BOOKMARK: &str = "@";
+pub const EXPAND_PATTERN: &str = "<@>";
+
 /*
  * Types
  */
@@ -25,6 +29,7 @@ pub mod c_type {
 
 pub const MOD: &str = "mod";
 pub const USE: &str = "use";
+pub const SYS_USE: &str = "sysuse";
 pub const LINK: &str = "link";
 
 /*

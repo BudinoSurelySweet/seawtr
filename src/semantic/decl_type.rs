@@ -16,4 +16,8 @@ pub enum Declaration {
         name: Ustr,
         body: Vec<(Ustr, Type)>,
     },
+    Union {
+        name: Ustr,
+        body: Vec<(Ustr, Type)>,
+    },
 }

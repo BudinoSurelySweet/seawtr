@@ -12,7 +12,7 @@ impl Writer for CRoot {
             let mut c_path = path.clone();
 
             c_path.push(file.name);
-            c_path.add_extension("c");
+            c_path.add_extension(format!("{}", file.extension));
 
             fs::write(c_path, &file.content)?;
         }

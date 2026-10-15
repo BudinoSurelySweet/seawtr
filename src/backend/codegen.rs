@@ -1,11 +1,10 @@
-use ustr::{Ustr, ustr};
-
 use crate::{
     ast::data_type::{Construct, Expr, FloatWidth, IntegerWidth, Module, Statement, Type},
-    backend::data::{CFile, CRoot},
+    backend::data::{CFile, CRoot, Extension},
     semantic::decl_type::Declaration,
 };
 use std::fmt::Display;
+use ustr::{Ustr, ustr};
 
 pub trait ExtractCompoundLiteral {
     fn extract_compound_literal(&self) -> Option<(Type, Vec<Ustr>)>;
@@ -31,11 +30,16 @@ impl RootGenerator for Vec<Module> {
             file_list: Vec::new(),
         };
 
+        let mut libraries = generate_libraries();
+
+        root.file_list.append(&mut libraries);
+
         for module in self {
             let content = module.to_string();
 
             let file = CFile {
                 name: module.name,
+                extension: Extension::C,
                 content,
             };
 
@@ -48,11 +52,17 @@ impl RootGenerator for Vec<Module> {
 
 impl Display for Module {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let libs_to_inject = Construct::Use(vec![ustr("stdint.h")]);
+        let internal_libs = generate_libraries()
+            .iter()
+            .map(|file| ustr(&format!("{}.{}", file.name, file.extension)))
+            .collect::<Vec<Ustr>>();
+        let internal_libs = Construct::Use(internal_libs);
+        let system_libs = vec![ustr("stdint.h")];
+        let system_libs = Construct::SysUse(system_libs);
 
         let result: String = self.body.iter().map(|c| c.to_string()).collect();
 
-        write!(f, "{}{}", libs_to_inject, result)
+        write!(f, "{}\n{}\n{}", system_libs, internal_libs, result)
     }
 }
 
@@ -82,6 +92,15 @@ impl Display for Construct {
                 writeln!(f, "\n{return_type} {name}({param_list}) {{\n{body} \n}}")
             }
             Construct::Use(lib_list) => {
+                let lib_list = lib_list
+                    .iter()
+                    .map(|lib| format!("#include \"{}\"", lib))
+                    .collect::<Vec<String>>()
+                    .join("\n");
+
+                writeln!(f, "{}", lib_list)
+            }
+            Construct::SysUse(lib_list) => {
                 let lib_list = lib_list
                     .iter()
                     .map(|lib| format!("#include <{}>", lib))
@@ -131,9 +150,18 @@ impl Display for Construct {
 
                             format!("typedef struct {{\n{}}} {};", body, name)
                         }
+                        Declaration::Union { name, body } => {
+                            let body = body
+                                .iter()
+                                .map(|(name, r#type)| format!("{} {};\n", r#type, name))
+                                .collect::<Vec<String>>()
+                                .join("");
+
+                            format!("typedef union {{\n{}}} {};", body, name)
+                        }
                     })
                     .collect::<Vec<String>>()
-                    .join("\n");
+                    .join("\n\n");
 
                 writeln!(f, "{}", list)
             }
@@ -144,7 +172,7 @@ impl Display for Construct {
                     .collect::<Vec<String>>()
                     .join("");
 
-                writeln!(f, "typedef struct {{\n{}}} {};", body, name)
+                writeln!(f, "typedef struct {{\n{}}} {};\n", body, name)
             }
             Construct::Enum { name, body } => {
                 let body = body
@@ -159,9 +187,17 @@ impl Display for Construct {
                     .collect::<Vec<String>>()
                     .join("");
 
-                writeln!(f, "typedef enum {{\n{}}} {};", body, name)
+                writeln!(f, "typedef enum {{\n{}}} {};\n", body, name)
             }
-            Construct::Union { name: _, body: _ } => todo!(),
+            Construct::Union { name, body } => {
+                let body = body
+                    .iter()
+                    .map(|(name, r#type)| format!("{} {};\n", r#type, name))
+                    .collect::<Vec<String>>()
+                    .join("");
+
+                writeln!(f, "typedef union {{\n{}}} {};\n", body, name)
+            }
         }
     }
 }
@@ -202,7 +238,7 @@ impl Display for Type {
                 (FloatWidth::B64, false) => "double",
             },
             Type::Matrix { of, dimension: _ } => &format!("{}", *of.clone()),
-            Type::Custom { name, is_ptr } => {
+            Type::UserDefined { name, is_ptr } => {
                 if *is_ptr {
                     &format!("{}*", name)
                 } else {
@@ -277,6 +313,14 @@ impl Display for Statement {
             },
 
             Statement::Return(expr) => write!(f, "return {};", expr),
+            Statement::Scope(body) => {
+                let body = body
+                    .iter()
+                    .map(|statement| statement.to_string())
+                    .collect::<String>();
+
+                write!(f, "{{\n{}\n}}\n", body)
+            }
         }
     }
 }
@@ -354,4 +398,29 @@ impl Display for Expr {
             Expr::CastTo(r#type, operand) => write!(f, "(({}) {})", r#type, operand),
         }
     }
+}
+
+fn generate_libraries() -> Vec<CFile> {
+    vec![CFile {
+        name: ustr("seawtr_types"),
+        extension: Extension::H,
+        content: String::from(
+            "
+#ifndef SEAWTR_TYPES
+#define SEAWTR_TYPES
+
+#define u8 uint8_t
+#define u16 uint16_t
+#define u32 uint32_t
+#define u64 uint64_t
+#define i8 int8_t
+#define i16 int16_t
+#define i32 int32_t
+#define i64 int64_t
+#define f32 float
+#define f64 double
+
+#endif",
+        ),
+    }]
 }
