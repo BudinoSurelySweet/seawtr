@@ -66,6 +66,8 @@ pub mod operator {
     pub const MEMBER_ACCESS: &str = ".";
     pub const SIZE_OF: &str = "size";
     pub const CAST_TO: &str = "cast";
+    pub const CONCATENATION: &str = "..";
+    pub const CAST_TO_EXPR: &str = "expr";
 
     /*
      * Arithmetic

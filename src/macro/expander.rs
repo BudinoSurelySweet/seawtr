@@ -33,45 +33,39 @@ pub trait MacroExpander<'a> {
 impl<'a> MacroExpander<'a> for PreMacroNode<'a> {
     /// This function expect the node to be a list of modules.
     fn extract_macros(&self) -> Result<UstrMap<Macro<'a>>> {
-        let PreMacroNode::List(module_list) = *self else {
-            bail!("Expected a module list but found a single element.")
+        let PreMacroNode::List(list) = *self else {
+            bail!("Expected a module and macro list but found something else.")
         };
 
         let mut macro_list = UstrMap::default();
 
-        for module in module_list {
-            let PreMacroNode::List(construct_list) = *module else {
-                bail!("Expected a construct list but found a single element.")
-            };
+        for r#macro in list {
+            if let PreMacroNode::List(
+                [
+                    PreMacroNode::AtomToken(keyword),
+                    PreMacroNode::AtomToken(macro_name),
+                    cases @ ..,
+                ],
+            ) = *r#macro
+                && keyword == keyword::MACRO
+            {
+                let mut r#macro = Macro {
+                    name: *macro_name,
+                    cases: Vec::default(),
+                };
 
-            for construct in construct_list {
-                if let PreMacroNode::List(
-                    [
-                        PreMacroNode::AtomToken(keyword),
-                        PreMacroNode::AtomToken(macro_name),
-                        cases @ ..,
-                    ],
-                ) = *construct
-                    && keyword == keyword::MACRO
-                {
-                    let mut r#macro = Macro {
-                        name: *macro_name,
-                        cases: Vec::default(),
+                for case in cases {
+                    let PreMacroNode::List([pattern, target]) = case else {
+                        bail!(
+                            "Expected a list of 2 elements for macro's arm. Found {:?}",
+                            case
+                        )
                     };
 
-                    for case in cases {
-                        let PreMacroNode::List([pattern, target]) = case else {
-                            bail!(
-                                "Expected a list of 2 elements for macro's arm. Found {:?}",
-                                case
-                            )
-                        };
-
-                        r#macro.cases.push((pattern, target));
-                    }
-
-                    macro_list.insert(*macro_name, r#macro);
+                    r#macro.cases.push((pattern, target));
                 }
+
+                macro_list.insert(*macro_name, r#macro);
             }
         }
 

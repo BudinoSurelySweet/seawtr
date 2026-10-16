@@ -533,6 +533,10 @@ impl<'a> Lowerer<'a> for Node<'a> {
             keyword::operator::CAST_TO => {
                 Expr::CastTo(first.lower_to_type()?, Box::new(second.route_to_expr()?))
             }
+            keyword::operator::CONCATENATION => Expr::Concatenation(
+                Box::new(first.route_to_expr()?),
+                Box::new(second.route_to_expr()?),
+            ),
             _ => bail!("Unrecognized binary operator \"{}\"", operation),
         };
 
@@ -547,6 +551,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
             keyword::operator::SIZE_OF => Expr::SizeOf(operand),
             keyword::operator::NOT => Expr::Not(operand),
             keyword::operator::BITWISE_NOT => Expr::BitwiseNot(operand),
+            keyword::operator::CAST_TO_EXPR => Expr::CastToExpr(operand),
             _ => bail!("Unrecognized unary operator \"{}\"", operation),
         };
 

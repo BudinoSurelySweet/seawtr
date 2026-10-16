@@ -131,6 +131,8 @@ pub enum Expr {
     RightShiftAssign(Box<Expr>, Box<Expr>),
     AccessAt(Box<Expr>, Box<Expr>),
     MemberAccess(Box<Expr>, Box<Expr>),
+    CastTo(Type, Box<Expr>),
+    Concatenation(Box<Expr>, Box<Expr>),
 
     /*
      * Unary expressions
@@ -140,7 +142,7 @@ pub enum Expr {
     Reference(Box<Expr>),
     Dereference(Box<Expr>),
     SizeOf(Box<Expr>),
-    CastTo(Type, Box<Expr>),
+    CastToExpr(Box<Expr>),
 }
 
 #[derive(Debug)]

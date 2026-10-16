@@ -57,7 +57,7 @@ impl Display for Module {
             .map(|file| ustr(&format!("{}.{}", file.name, file.extension)))
             .collect::<Vec<Ustr>>();
         let internal_libs = Construct::Use(internal_libs);
-        let system_libs = vec![ustr("stdint.h")];
+        let system_libs = vec![ustr("stdint.h"), ustr("stddef.h")];
         let system_libs = Construct::SysUse(system_libs);
 
         let result: String = self.body.iter().map(|c| c.to_string()).collect();
@@ -396,6 +396,8 @@ impl Display for Expr {
             Expr::MemberAccess(first, second) => write!(f, "({}.{})", first, second),
             Expr::SizeOf(operand) => write!(f, "sizeof({})", operand),
             Expr::CastTo(r#type, operand) => write!(f, "(({}) {})", r#type, operand),
+            Expr::Concatenation(first, second) => write!(f, "({}, {})", first, second),
+            Expr::CastToExpr(operand) => write!(f, "{}", operand),
         }
     }
 }
