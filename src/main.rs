@@ -1,6 +1,6 @@
 use anyhow::Result;
 use bumpalo::Bump;
-use include_dir::{Dir, DirEntry, include_dir};
+use include_dir::{Dir, include_dir};
 use seawtr::{
     backend::{codegen::RootGenerator, writer::Writer},
     frontend::serializer::StrToIr,
@@ -12,50 +12,21 @@ use std::{fs, path::PathBuf};
 static STD_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/std");
 
 fn main() -> Result<()> {
-    const FILE_PATH: &str = "playground/seawtr_src/main.sw";
     const C_SRC_PATH: &str = "playground/c_src";
 
-    // let mut std_contents = String::new();
+    let std = get_std_contents();
+    let source_code = ["main.sw", "rc.sw"]
+        .iter()
+        .map(|file| {
+            let path = format!("{}{}", "playground/seawtr_src/", file);
+            fs::read_to_string(path)
+        })
+        .collect::<Result<Vec<String>, std::io::Error>>()?
+        .join("\n");
+    let source_code_with_std = format!("{}\n{}", source_code, std);
 
-    // println!("{:?}", STD_DIR);
-
-    // for file in STD_DIR.files() {
-    //     println!("File std incorporato: {:?}", file.path());
-
-    //     if let Some(contenuto) = file.contents_utf8() {
-    //         println!("Contenuto:\n{}", contenuto);
-    //     }
-    // }
-
-    println!("=== DEBUG INCLUDE_DIR ===");
-    println!("Percorso radice interno: {:?}", STD_DIR.path());
-    println!(
-        "Numero elementi di primo livello: {}",
-        STD_DIR.entries().len()
-    );
-    println!("Numero totale file ricorsivi: {}", STD_DIR.files().count());
-    println!("=========================\n");
-
-    for entry in STD_DIR.entries() {
-        match entry {
-            DirEntry::Dir(d) => println!("[DIR]  {}", d.path().display()),
-            DirEntry::File(f) => println!("[FILE] {}", f.path().display()),
-        }
-    }
-
-    // for entry in WalkDir::new(STD_DIR).into_iter().filter_map(|e| e.ok()) {
-    //     let path = entry.path();
-
-    //     if path.is_file() {
-    //         let content = fs::read_to_string(path)?;
-
-    //         std_contents.push_str(&content);
-    //     }
-    // }
-
-    let file_contents = fs::read_to_string(FILE_PATH)?;
     let arena = Bump::new();
-    let node_list = file_contents.to_ir(&arena)?;
+    let node_list = source_code_with_std.to_ir(&arena)?;
 
     // dbg!(&node_list);
 
@@ -78,4 +49,18 @@ fn main() -> Result<()> {
     c_root.write(PathBuf::from(C_SRC_PATH))?;
 
     Ok(())
+}
+
+fn get_std_contents() -> String {
+    let mut std_contents = String::new();
+
+    let std_files = STD_DIR.find("**/*").unwrap().filter_map(|e| e.as_file());
+
+    for file in std_files {
+        if let Some(content) = file.contents_utf8() {
+            std_contents.push_str(content);
+        }
+    }
+
+    std_contents
 }

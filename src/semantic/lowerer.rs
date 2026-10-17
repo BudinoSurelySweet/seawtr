@@ -359,6 +359,7 @@ impl<'a> Lowerer<'a> for Node<'a> {
             };
         }
 
+        // Function call
         if let [
             Node::AtomToken(operation),
             Node::AtomToken(function),
@@ -369,14 +370,23 @@ impl<'a> Lowerer<'a> for Node<'a> {
             return self.lower_to_fn_call_expr(*function, param_list);
         }
 
+        // Binary expression
         if let [Node::AtomToken(operation), first_operand, second_operand] = list {
             return self.lower_to_binary_expr(operation.as_str(), first_operand, second_operand);
         }
 
+        // Unary expression
         if let [Node::AtomToken(operation), operand] = list {
             let operand = operand.route_to_expr()?;
 
             return self.lower_to_unary_expr(operation.as_str(), operand);
+        }
+
+        // If there is only 1 element and the transcompiler expected a expr, try to cast it to an expr
+        if let [operand] = list {
+            let operand = operand.route_to_expr()?;
+
+            return self.lower_to_unary_expr(keyword::operator::CAST_TO_EXPR, operand);
         }
 
         unreachable!("{:?}", list)
