@@ -232,7 +232,7 @@ impl<'a> MacroExpander<'a> for PreMacroNode<'a> {
                     let Some(final_node) = expanded_node else {
                         bail!(
                             "No matching pattern found for macro \"{}\" with given arguments",
-                            macro_name
+                            macro_name,
                         );
                     };
 

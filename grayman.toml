@@ -44,6 +44,7 @@ depends_on = [
     "run",
     "run_c",
 ]
+watch = ["src"]
 
 [[tasks]]
 name = "clean_c_src"
