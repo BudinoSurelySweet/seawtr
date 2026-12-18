@@ -1,0 +1,41 @@
+[tasks.build]
+run = "cargo build"
+
+[tasks.run]
+run = "cargo run"
+
+[tasks.run_simple_backtrace]
+run = "cargo run"
+env = { RUST_BACKTRACE = "1" }
+
+[tasks.run_full_backtrace]
+run = "cargo run"
+env = { RUST_BACKTRACE = "full" }
+
+[tasks.build_c]
+run = "gcc playground/c_src/*.c -o playground/build/output"
+
+[tasks.run_c]
+run = [
+	"mise r build_c",
+	"./playground/build/output"
+]
+
+[tasks.run_toolchain]
+alias = "default"
+run = [
+	"mise r run",
+	"mise r run_c"
+]
+
+[tasks.clean_c_src]
+run = [
+    "rm -rf playground/c_src",
+    "mkdir playground/c_src",
+]
+
+[tasks.generate-context]
+run = "tail -n +1 $(find . -path ./target -prune -o -name '*.rs' -print) Cargo.toml > context.txt"
+
+[tasks.clear-context]
+run = "rm context.txt"
